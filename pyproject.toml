@@ -19,7 +19,7 @@ dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "respx>=0.21"]
 rag = ["chromadb>=0.5", "sentence-transformers>=2.2"]
 
 [project.scripts]
-odoo-mcp = "odoo_mcp.server:main"
+odoo-mcp = " server:main"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

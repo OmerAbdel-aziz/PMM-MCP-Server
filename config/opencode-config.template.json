@@ -1,0 +1,12 @@
+{
+  "mcp": {
+    "servers": {
+      "odoo-project": {
+        "command": "uv",
+        "args": ["run", "fastmcp", "run", "server.py:mcp"],
+        "cwd": "/absolute/path/to/pm-mcp-server",
+        "env": {}
+      }
+    }
+  }
+}

@@ -9,15 +9,37 @@ mcp = FastMCP(
 )
 
 
+from tools.projects import register as _reg_projects
+from tools.tasks import register as _reg_tasks
+from tools.stages import register as _reg_stages
+from tools.timesheets import register as _reg_timesheets
+from tools.attachments import register as _reg_attachments
+from tools.custom_fields import register as _reg_custom_fields
+from tools.validation import register as _reg_validation
 
-#Register All Needed Odoo Tools
-
+_reg_projects(mcp)
+_reg_tasks(mcp)
+_reg_stages(mcp)
+_reg_timesheets(mcp)
+_reg_attachments(mcp)
+_reg_custom_fields(mcp)
+_reg_validation(mcp)
 
 
 @mcp.tool()
 def list_available_tools(project_id: int, skill_hint: str | None = None) -> list[str]:
-    pass
-
+    from tools.registry import tool_registry
+    project_type = "odoo"
+    if project_id:
+        try:
+            from client import get_client
+            client = get_client()
+            projects = client.read("project.project", [project_id], fields=["id"])
+            if projects:
+                project_type = "odoo"
+        except Exception:
+            pass
+    return tool_registry.list_tool_names(project_type)
 
 
 def main():
@@ -29,7 +51,6 @@ def main():
         help="Transport mode: stdio (default) or sse",
     )
     parser.add_argument("--port", type=int, default=8000, help="Port for SSE transport (default: 8000)")
-
 
     args = parser.parse_args()
 
