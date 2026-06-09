@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "odoo-mcp-server"
+version = "0.1.0"
+description = "MCP server for Odoo 18 Project Management"
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp[tasks]>=2.0",
+    "prefab-ui>=0.20.2",
+    "pydantic>=2.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "respx>=0.21"]
+rag = ["chromadb>=0.5", "sentence-transformers>=2.2"]
+
+[project.scripts]
+odoo-mcp = "odoo_mcp.server:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/odoo_mcp"]
