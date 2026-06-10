@@ -171,6 +171,14 @@ def archive_task(task_id: int, restore: bool = False, skill_hint: str | None = N
     return {"task_id": task_id, "archived": not restore, "success": True}
 
 
+def delete_task(task_id: int, skill_hint: str | None = None) -> dict:
+    """Delete a task from Odoo project management."""
+    client = get_client()
+    client.ensure_record_exists("project.task", task_id)
+    client.unlink("project.task", [task_id])
+    return {"task_id": task_id, "success": True}
+
+
 def register(mcp: FastMCP) -> None:
     try:
         from  tools.registry import tool_registry
@@ -179,6 +187,7 @@ def register(mcp: FastMCP) -> None:
         tool_registry.register("create_task", create_task, project_types=["odoo", "hybrid"])
         tool_registry.register("update_task", update_task, project_types=["odoo", "hybrid"])
         tool_registry.register("archive_task", archive_task, project_types=["odoo", "hybrid"])
+        tool_registry.register("delete_task", delete_task, project_types=["odoo", "hybrid"])
     except ImportError:
         pass
     mcp.tool()(list_tasks)
@@ -186,3 +195,4 @@ def register(mcp: FastMCP) -> None:
     mcp.tool()(create_task)
     mcp.tool()(update_task)
     mcp.tool()(archive_task)
+    mcp.tool()(delete_task)

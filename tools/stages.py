@@ -73,15 +73,14 @@ def set_kanban_state(task_id: int, kanban_state: Literal["normal", "done", "bloc
 
 
 def create_stage(input: CreateStageInput, skill_hint: str | None = None) -> dict:
-    """Create a new Kanban stage (project.task.type) and optionally link it to one or more projects. Returns the new stage id and name."""
+    """Create a new Kanban stage (project.task.type) and link it to a project. Returns the new stage id and name."""
     client = get_client()
     values: dict = {
         "name": input.name,
         "sequence": input.sequence,
-        "fold": input.folded,
+        "fold": input.fold,
     }
-    if input.project_id is not None:
-        values["project_ids"] = [[4, input.project_id]]
+    values["project_ids"] = [(4, input.project_id)]
     try:
         stage_id = client.create("project.task.type", values)
         return {"stage_id": stage_id, "name": input.name, "success": True}

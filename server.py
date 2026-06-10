@@ -1,11 +1,23 @@
 import argparse
+import asyncio
+from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """Initialize the Odoo RPC client before accepting any MCP requests."""
+    from client import get_client
+    client = get_client()
+    await asyncio.to_thread(client.authenticate)
+    yield
 
 
 mcp = FastMCP(
     name="Odoo PM MCP server",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 

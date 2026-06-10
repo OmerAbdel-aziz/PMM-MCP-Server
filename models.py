@@ -37,11 +37,13 @@ class LogTimeInput(BaseModel):
 class CreateProjectInput(BaseModel):
     name: str
     description: str | None = None
-    privacy_visibility: str = "employees"
+    privacy_visibility: str = "portal"
+    user_id: int | None = None
+    active: bool = True
 
 
 class CreateStageInput(BaseModel):
     name: str
-    project_id: int | None = None
+    project_id: int
     sequence: int = 10
-    folded: bool = False
+    fold: bool = False

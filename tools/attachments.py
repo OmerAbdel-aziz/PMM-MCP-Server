@@ -1,8 +1,13 @@
+import base64
+import logging
+
 from fastmcp import FastMCP
 
 from client import get_client
-from exceptions import NotFoundError
+from exceptions import NotFoundError, ValidationError
 from tools.projects import _normalize_record
+
+logger = logging.getLogger(__name__)
 
 _ATTACHMENT_FIELDS = [
     "id", "name", "mimetype", "file_size", "create_date",
@@ -34,6 +39,19 @@ def attach_file_to_task(
     """Attach a file to a task. content_base64 should be a base64-encoded string of the file content."""
     client = get_client()
     client.ensure_record_exists("project.task", task_id)
+
+    # Validate base64 and compute expected decoded size
+    try:
+        decoded = base64.b64decode(content_base64, validate=True)
+        expected_size = len(decoded)
+    except Exception as e:
+        raise ValidationError(f"Invalid base64 content: {e}")
+
+    logger.info(
+        "Attaching file '%s' to task %s: base64_length=%s expected_size=%s",
+        filename, task_id, len(content_base64), expected_size,
+    )
+
     values = {
         "name": filename,
         "datas": content_base64,
@@ -42,7 +60,33 @@ def attach_file_to_task(
         "res_id": task_id,
     }
     attachment_id = client.create("ir.attachment", values)
-    return {"attachment_id": attachment_id, "filename": filename, "task_id": task_id, "success": True}
+
+    # Verify the attachment was stored correctly
+    attachments = client.read("ir.attachment", [attachment_id], fields=["file_size"])
+    if attachments:
+        actual_size = attachments[0].get("file_size", 0)
+        if actual_size != expected_size:
+            logger.error(
+                "Attachment size mismatch for '%s': expected %s, got %s",
+                filename, expected_size, actual_size,
+            )
+            # Delete the corrupted attachment so it doesn't persist
+            try:
+                client.unlink("ir.attachment", [attachment_id])
+            except Exception:
+                pass
+            raise ValidationError(
+                f"Attachment upload failed: size mismatch (expected {expected_size} bytes, "
+                f"got {actual_size} bytes). The file may have been truncated during transmission."
+            )
+
+    return {
+        "attachment_id": attachment_id,
+        "filename": filename,
+        "task_id": task_id,
+        "success": True,
+        "file_size": expected_size,
+    }
 
 
 def post_chatter_message(

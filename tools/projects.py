@@ -71,8 +71,12 @@ def create_project(input: CreateProjectInput, skill_hint: str | None = None) -> 
     values: dict = {"name": input.name}
     if input.description is not None:
         values["description"] = input.description
-    if input.privacy_visibility != "employees":
+    if input.privacy_visibility is not None:
         values["privacy_visibility"] = input.privacy_visibility
+    if input.user_id is not None:
+        values["user_id"] = input.user_id
+    if input.active is not None:
+        values["active"] = input.active
     try:
         project_id = client.create("project.project", values)
         return {"project_id": project_id, "name": input.name, "success": True}

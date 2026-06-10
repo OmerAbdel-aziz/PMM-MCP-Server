@@ -73,17 +73,26 @@ class OdooClient:
 
 
     def authenticate(self) -> int:
-        uid = self._common.authenticate(self.db, self.user_name, self.password, {})
-        if not uid:
-            raise AuthError(f"Authentication failed for user '{self.username}'")
-        self._uid = uid
-        return uid
+        import time
+        last_exception = None
+        for attempt in range(_MAX_RETRIES):
+            try:
+                uid = self._common.authenticate(self.db, self.user_name, self.password, {})
+                if not uid:
+                    raise AuthError(f"Authentication failed for user '{self.user_name}'")
+                self._uid = uid
+                return uid
+            except Exception as e:
+                last_exception = e
+                if attempt < _MAX_RETRIES - 1:
+                    time.sleep(0.5 * (2 ** attempt))
+        raise last_exception
 
-
-    #The Nested Call is intented for the cahing of the uid property
     @property
     def uid(self) -> int:
-        return self.authenticate()
+        if self._uid is None:
+            self._uid = self.authenticate()
+        return self._uid
     
 
 
