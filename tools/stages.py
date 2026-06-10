@@ -4,6 +4,7 @@ from fastmcp import FastMCP
 
 from  client import get_client
 from  exceptions import NotFoundError, ValidationError
+from  models import CreateStageInput
 from  tools.projects import _normalize_record
 
 
@@ -71,14 +72,33 @@ def set_kanban_state(task_id: int, kanban_state: Literal["normal", "done", "bloc
     return {"task_id": task_id, "kanban_state": kanban_state, "success": True}
 
 
+def create_stage(input: CreateStageInput, skill_hint: str | None = None) -> dict:
+    """Create a new Kanban stage (project.task.type) and optionally link it to one or more projects. Returns the new stage id and name."""
+    client = get_client()
+    values: dict = {
+        "name": input.name,
+        "sequence": input.sequence,
+        "fold": input.folded,
+    }
+    if input.project_id is not None:
+        values["project_ids"] = [[4, input.project_id]]
+    try:
+        stage_id = client.create("project.task.type", values)
+        return {"stage_id": stage_id, "name": input.name, "success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 def register(mcp: FastMCP) -> None:
     try:
         from  tools.registry import tool_registry
         tool_registry.register("list_stages", list_stages, project_types=["odoo", "hybrid"])
         tool_registry.register("move_task_to_stage", move_task_to_stage, project_types=["odoo", "hybrid"])
         tool_registry.register("set_kanban_state", set_kanban_state, project_types=["odoo", "hybrid"])
+        tool_registry.register("create_stage", create_stage, project_types=["odoo", "hybrid"])
     except ImportError:
         pass
     mcp.tool()(list_stages)
     mcp.tool()(move_task_to_stage)
     mcp.tool()(set_kanban_state)
+    mcp.tool()(create_stage)

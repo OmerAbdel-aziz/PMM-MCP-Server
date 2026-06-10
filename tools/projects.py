@@ -3,6 +3,7 @@ import os
 from fastmcp import FastMCP
 
 from  client import get_client
+from  models import CreateProjectInput
 
 _DEFAULT_LIMIT = int(os.getenv("ODOO_DEFAULT_LIMIT", "50"))
 
@@ -64,12 +65,29 @@ def get_project(project_id: int, skill_hint: str | None = None) -> dict:
     return {"project": project, "stages": [_normalize_record(s) for s in stages]}
 
 
+def create_project(input: CreateProjectInput, skill_hint: str | None = None) -> dict:
+    """Create a new project in Odoo. Returns the new project's id and name."""
+    client = get_client()
+    values: dict = {"name": input.name}
+    if input.description is not None:
+        values["description"] = input.description
+    if input.privacy_visibility != "employees":
+        values["privacy_visibility"] = input.privacy_visibility
+    try:
+        project_id = client.create("project.project", values)
+        return {"project_id": project_id, "name": input.name, "success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 def register(mcp: FastMCP) -> None:
     try:
         from  tools.registry import tool_registry
         tool_registry.register("list_projects", list_projects, project_types=["odoo", "hybrid"])
         tool_registry.register("get_project", get_project, project_types=["odoo", "hybrid"])
+        tool_registry.register("create_project", create_project, project_types=["odoo", "hybrid"])
     except ImportError:
         pass
     mcp.tool()(list_projects)
     mcp.tool()(get_project)
+    mcp.tool()(create_project)

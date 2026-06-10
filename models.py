@@ -32,3 +32,16 @@ class LogTimeInput(BaseModel):
     hours: float
     description: str
     employee_id: int | None = None
+
+
+class CreateProjectInput(BaseModel):
+    name: str
+    description: str | None = None
+    privacy_visibility: str = "employees"
+
+
+class CreateStageInput(BaseModel):
+    name: str
+    project_id: int | None = None
+    sequence: int = 10
+    folded: bool = False

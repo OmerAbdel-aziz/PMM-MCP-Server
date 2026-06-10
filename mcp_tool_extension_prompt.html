@@ -1,0 +1,218 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-mono);font-size:13px;line-height:1.6;color:var(--color-text-primary)}
+.wrap{padding:1.5rem 0;max-width:100%}
+.section{margin-bottom:2rem}
+.section-title{font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--color-text-secondary);margin-bottom:.75rem;padding-bottom:.4rem;border-bottom:.5px solid var(--color-border-tertiary)}
+pre{background:var(--color-background-secondary);border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:1rem;overflow-x:auto;white-space:pre;font-family:var(--font-mono);font-size:12px;line-height:1.65;color:var(--color-text-primary)}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:var(--border-radius-md);font-weight:500;margin-right:6px}
+.badge-info{background:var(--color-background-info);color:var(--color-text-info)}
+.badge-warn{background:var(--color-background-warning);color:var(--color-text-warning)}
+.badge-success{background:var(--color-background-success);color:var(--color-text-success)}
+.badge-danger{background:var(--color-background-danger);color:var(--color-text-danger)}
+.copy-btn{float:right;font-size:11px;padding:3px 10px;cursor:pointer;border:.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-secondary)}
+.copy-btn:hover{background:var(--color-background-secondary)}
+.inline-code{font-family:var(--font-mono);font-size:12px;background:var(--color-background-secondary);padding:1px 5px;border-radius:4px}
+p{font-family:var(--font-sans);font-size:14px;line-height:1.7;color:var(--color-text-primary);margin-bottom:.75rem}
+.toc{background:var(--color-background-secondary);border:.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1rem 1.25rem;margin-bottom:2rem}
+.toc-item{font-family:var(--font-sans);font-size:13px;color:var(--color-text-secondary);padding:2px 0}
+</style>
+<div class="wrap">
+
+<div class="section">
+  <div class="section-title">prompt — odoo mcp server: add create_project + create_stage tools</div>
+  <div class="toc">
+    <div class="toc-item">1 · Context &amp; goal</div>
+    <div class="toc-item">2 · Codebase investigation tasks</div>
+    <div class="toc-item">3 · Tool implementation spec — create_project</div>
+    <div class="toc-item">4 · Tool implementation spec — create_stage</div>
+    <div class="toc-item">5 · Registration &amp; schema rules</div>
+    <div class="toc-item">6 · Acceptance criteria</div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">1 · context &amp; goal</div>
+  <p>You are working inside the <span class="inline-code">odoo-pm</span> MCP server codebase. This server exposes Odoo 18 project management operations to AI agents via the Model Context Protocol. The server currently implements <strong>22 tools</strong> (confirmed via <span class="inline-code">list_available_tools</span>), but is missing two critical write-side tools:</p>
+  <pre><span class="badge badge-danger">MISSING</span> create_project   — create a new project.project record
+<span class="badge badge-danger">MISSING</span> create_stage     — create a new project.task.type stage and link it to a project</pre>
+  <p>Your task is to find where existing tools like <span class="inline-code">create_task</span> are defined, understand the pattern, then build and register both missing tools following the exact same conventions.</p>
+</div>
+
+<div class="section">
+  <div class="section-title">2 · codebase investigation tasks</div>
+  <pre>STEP 1 — Locate the server entry point
+  Search for: package.json, server.ts, index.ts, main.ts, app.ts
+  Goal: understand how the MCP server is initialised and how tools are registered.
+
+STEP 2 — Find the tool registry
+  Search for: "create_task", "list_tasks", "setRequestHandler", "server.tool"
+  Goal: identify the file(s) where tool handlers are defined and the
+        pattern used (e.g. class methods, plain functions, tool registry object).
+
+STEP 3 — Understand the Odoo RPC client
+  Search for: "execute_kw", "xmlrpc", "jsonrpc", "odoo", "models.execute"
+  Goal: identify the helper/client used to call Odoo's JSON-RPC or XML-RPC
+        endpoint, and how it is imported in tool files.
+
+STEP 4 — Read one existing write tool in full
+  Read the implementation of create_task (or update_task) completely.
+  Note: input schema shape, Zod/JSON-Schema validation used (if any),
+        how the Odoo RPC call is made, how errors are surfaced, and
+        the return shape { task_id, success } or equivalent.
+
+STEP 5 — Check Odoo model fields
+  Odoo models you need:
+    project.project  — fields: name (char, required), description (html),
+                       privacy_visibility ('followers'|'employees'|'portal'),
+                       alias_name (char)
+    project.task.type — fields: name (char, required), sequence (int),
+                        project_ids (many2many → project.project, field name
+                        used in create is typically 'project_ids' with
+                        [(4, project_id)] command syntax)</pre>
+</div>
+
+<div class="section">
+  <div class="section-title">3 · tool spec — create_project</div>
+  <pre><span class="badge badge-info">Tool name</span>  create_project
+
+<span class="badge badge-info">Description</span>
+  "Create a new project in Odoo. Returns the new project's id and name."
+
+<span class="badge badge-info">Input schema</span>
+  {
+    name:                string   REQUIRED  — display name of the project
+    description?:        string   OPTIONAL  — HTML or plain text description
+    privacy_visibility?: string   OPTIONAL  — one of: "followers" | "employees" | "portal"
+                                              default: "employees"
+  }
+
+<span class="badge badge-info">Odoo RPC call</span>
+  model  : "project.project"
+  method : "create"
+  args   : [{ name, description, privacy_visibility }]
+  → returns integer (new record id)
+
+<span class="badge badge-info">Return shape</span>
+  { project_id: number, name: string, success: true }
+
+<span class="badge badge-info">Error handling</span>
+  Wrap in try/catch. On failure return:
+  { success: false, error: &lt;message string&gt; }
+
+<span class="badge badge-warn">Example call</span>
+  create_project({ name: "AI Transformation Pilot", privacy_visibility: "employees" })
+  → { project_id: 3, name: "AI Transformation Pilot", success: true }</pre>
+</div>
+
+<div class="section">
+  <div class="section-title">4 · tool spec — create_stage</div>
+  <pre><span class="badge badge-info">Tool name</span>  create_stage
+
+<span class="badge badge-info">Description</span>
+  "Create a new Kanban stage (project.task.type) and optionally link it
+   to one or more projects. Returns the new stage id and name."
+
+<span class="badge badge-info">Input schema</span>
+  {
+    name:         string            REQUIRED — display name, e.g. "In Progress"
+    project_id?:  number            OPTIONAL — link stage to this project id
+                                               (uses Odoo many2many command [(4, id)])
+    sequence?:    number            OPTIONAL — sort order integer, default 10
+    folded?:      boolean           OPTIONAL — collapse in kanban, default false
+  }
+
+<span class="badge badge-info">Odoo RPC call</span>
+  model  : "project.task.type"
+  method : "create"
+  args   : [{
+    name,
+    sequence  : sequence ?? 10,
+    fold      : folded ?? false,
+    project_ids: project_id ? [[4, project_id]] : []
+  }]
+  → returns integer (new stage id)
+
+<span class="badge badge-info">Return shape</span>
+  { stage_id: number, name: string, success: true }
+
+<span class="badge badge-info">Error handling</span>
+  Wrap in try/catch. On failure return:
+  { success: false, error: &lt;message string&gt; }
+
+<span class="badge badge-warn">Example call — create 4 Kanban columns for project 1</span>
+  create_stage({ name: "Backlog",      project_id: 1, sequence: 10 })
+  create_stage({ name: "In Progress",  project_id: 1, sequence: 20 })
+  create_stage({ name: "In Review",    project_id: 1, sequence: 30 })
+  create_stage({ name: "Done",         project_id: 1, sequence: 40, folded: true })</pre>
+</div>
+
+<div class="section">
+  <div class="section-title">5 · registration &amp; schema rules</div>
+  <pre>REGISTRATION
+  Register both tools in the same place create_task is registered.
+  Follow the identical pattern — do not invent a new registration mechanism.
+  Add both tools to list_available_tools output if that list is hardcoded.
+
+NAMING CONVENTIONS
+  Snake_case tool names:   create_project,  create_stage
+  Snake_case return keys:  project_id,      stage_id
+  Match the casing of all existing tool return shapes exactly.
+
+SCHEMA VALIDATION
+  Use whatever validation library is already in use (Zod, JSON Schema, etc).
+  Do NOT add a new validation dependency.
+  Required fields must throw / return an error if missing.
+  Optional fields must be truly optional with sensible defaults applied
+  inside the handler, not as schema defaults.
+
+IMPORTS
+  Import the Odoo RPC client/helper from the same path used by create_task.
+  Do not copy-paste the client setup inline — reuse the shared instance.
+
+FILE PLACEMENT
+  If tools are co-located in one file → add to that file.
+  If tools are one-file-per-tool → create:
+    create_project.ts  (or .js / .py — match the existing extension)
+    create_stage.ts
+  in the same directory as create_task.</pre>
+</div>
+
+<div class="section">
+  <div class="section-title">6 · acceptance criteria</div>
+  <pre><span class="badge badge-success">AC-1</span>  list_available_tools returns both "create_project" and "create_stage"
+         in its array.
+
+<span class="badge badge-success">AC-2</span>  create_project({ name: "Test Project" }) creates a record in Odoo and
+         returns { project_id: &lt;integer&gt;, name: "Test Project", success: true }.
+
+<span class="badge badge-success">AC-3</span>  create_stage({ name: "In Progress", project_id: &lt;id from AC-2&gt; })
+         creates a stage and returns { stage_id: &lt;integer&gt;, name: "In Progress", success: true }.
+         list_stages({ project_id: &lt;id from AC-2&gt; }) then returns the new stage.
+
+<span class="badge badge-success">AC-4</span>  create_stage called without project_id creates a global stage
+         (project_ids = []) — no error thrown.
+
+<span class="badge badge-success">AC-5</span>  create_project called without name returns an error response
+         { success: false, error: "..." } — does NOT throw an unhandled exception.
+
+<span class="badge badge-success">AC-6</span>  No new npm/pip dependencies introduced. Diff shows only the two new
+         tool files (or additions to the existing tool file) plus registration
+         changes.
+
+<span class="badge badge-success">AC-7</span>  Existing tools (create_task, list_stages, list_tasks, get_project)
+         are completely unmodified — no regressions.</pre>
+</div>
+
+</div>
+<script>
+document.querySelectorAll('.copy-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const pre=btn.closest('.section').querySelector('pre');
+    navigator.clipboard.writeText(pre.innerText).then(()=>{
+      btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1500);
+    });
+  });
+});
+</script>
