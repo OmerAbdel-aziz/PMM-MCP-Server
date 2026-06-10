@@ -1,0 +1,28 @@
+# Replace mcp.yourdomain.com with your actual domain.
+# Caddy will automatically provision a Let's Encrypt certificate.
+#
+# Usage:
+#   1. Install Caddy: https://caddyserver.com/docs/install
+#   2. Point your domain's DNS (A record) to this server's public IP
+#   3. Copy this file to /etc/caddy/Caddyfile
+#   4. Restart Caddy: sudo systemctl restart caddy
+
+mcp.yourdomain.com {
+    reverse_proxy localhost:8000
+
+    # Long timeouts required for SSE / Streamable HTTP
+    transport http {
+        read_timeout 86400s
+        write_timeout 86400s
+    }
+
+    # Rate limiting: 100 requests per minute per IP
+    # (requires caddy-ratelimit plugin — uncomment if installed)
+    # rate_limit {
+    #     zone mcp_zone {
+    #         key    {remote_host}
+    #         events 100
+    #         window 1m
+    #     }
+    # }
+}

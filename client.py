@@ -207,4 +207,4 @@ def get_client() -> OdooClient:
     if _client is None:
         url, db, username, password, timeout = _resolve_credentials()
         _client = OdooClient(user_name=username, password=password, db=db, url=url, timeout=timeout)
-    return _client
+    return _client  

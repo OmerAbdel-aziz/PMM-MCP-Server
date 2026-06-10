@@ -1,0 +1,15 @@
+[Unit]
+Description=Odoo PM MCP Server
+After=network.target
+
+[Service]
+Type=simple
+User=omer
+WorkingDirectory=/home/omer/nctr/pm-mcp-server
+ExecStart=/home/omer/nctr/pm-mcp-server/.venv/bin/python server.py --transport http --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

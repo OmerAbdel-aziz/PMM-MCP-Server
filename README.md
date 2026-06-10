@@ -38,7 +38,7 @@ cp .env.example .env
 
 ## Running
 
-### stdio transport (default)
+### stdio transport (default, for local clients like Claude Desktop)
 
 ```bash
 python server.py
@@ -46,17 +46,52 @@ python server.py
 uv run fastmcp run server.py:mcp
 ```
 
-### HTTP transport (SSE)
+### Streamable HTTP transport (recommended for remote/API access)
 
 ```bash
-python server.py --transport sse --port 8000
-# or
-uv run fastmcp run server.py:mcp --transport http --port 8000
+python server.py --transport http --host 127.0.0.1 --port 8000
 ```
 
-## Connecting an MCP Client
+### SSE transport (legacy, for compatibility)
 
-### Claude Desktop
+```bash
+python server.py --transport sse --host 127.0.0.1 --port 8000
+```
+
+### CLI options
+
+| Flag | Default | Description |
+|---|---|---|
+| `--transport` | `stdio` | `stdio`, `http` (streamable-http), or `sse` |
+| `--host` | `127.0.0.1` | Bind address (use `0.0.0.0` for all interfaces) |
+| `--port` | `8000` | Port for HTTP/SSE transports |
+
+## Connecting AI Platforms
+
+### Claude — API (MCP Connector)
+
+Use Anthropic's Messages API with the MCP connector beta. The server must be publicly accessible over HTTPS.
+
+```python
+import anthropic
+
+client = anthropic.Anthropic()
+
+response = client.beta.messages.create(
+    model="claude-sonnet-4-20250514",
+    max_tokens=1024,
+    messages=[{"role": "user", "content": "List all projects"}],
+    mcp_servers=[{
+        "type": "url",
+        "url": "https://mcp.yourdomain.com/mcp",
+        "name": "odoo-pm",
+    }],
+    tools=[{"type": "mcp_toolset", "mcp_server_name": "odoo-pm"}],
+    betas=["mcp-client-2025-11-20"],
+)
+```
+
+### Claude Desktop (stdio, local)
 
 Add to `claude_desktop_config.json`:
 
@@ -71,20 +106,114 @@ Add to `claude_desktop_config.json`:
 }
 ```
 
-### Remote / HTTP
+Config file location by OS:
 
-Point your MCP client at `http://<host>:8000/mcp`.
+| OS | Path |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+
+### OpenAI / ChatGPT — API (Responses API)
+
+```bash
+curl https://api.openai.com/v1/responses \
+  -H "Authorization: Bearer $OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-4.1",
+    "input": "List all projects",
+    "tools": [{
+      "type": "mcp",
+      "server_label": "odoo-pm",
+      "server_url": "https://mcp.yourdomain.com/sse",
+      "require_approval": "never"
+    }]
+  }'
+```
+
+For ChatGPT web, go to **Settings > Apps & Connectors** and add `https://mcp.yourdomain.com/sse`.
+
+### Gemini — Bridge
+
+Gemini doesn't natively support MCP. Use the included bridge:
+
+```bash
+# Install Gemini bridge dependencies
+uv sync --extra gemini
+
+# Set your Gemini API key
+export GEMINI_API_KEY=your-key
+
+# Run a query
+python gemini_bridge.py --mcp-url https://mcp.yourdomain.com/mcp --prompt "List all projects"
+```
+
+Or use it as a module:
+
+```python
+from gemini_bridge import GeminiMCPBridge
+
+bridge = GeminiMCPBridge(mcp_url="https://mcp.yourdomain.com/mcp")
+result = bridge.chat("List all projects")
+```
+
+### Remote MCP endpoints
+
+| Transport | URL | Use with |
+|---|---|---|
+| Streamable HTTP | `https://mcp.yourdomain.com/mcp` | Claude API, Gemini bridge |
+| SSE | `https://mcp.yourdomain.com/sse` | OpenAI / ChatGPT |
+
+## Production Deployment
+
+### systemd service
+
+```bash
+sudo cp deploy/odoo-mcp.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now odoo-mcp
+```
+
+### Reverse proxy (HTTPS)
+
+**Caddy** (recommended — auto-HTTPS via Let's Encrypt):
+
+```bash
+# Install: https://caddyserver.com/docs/install
+sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+# Edit the domain name in the Caddyfile
+sudo systemctl restart caddy
+```
+
+**Nginx** (alternative):
+
+```bash
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/odoo-mcp
+sudo ln -s /etc/nginx/sites-available/odoo-mcp /etc/nginx/sites-enabled/
+# Edit the domain name in the config
+sudo certbot --nginx -d mcp.yourdomain.com
+sudo systemctl reload nginx
+```
+
+> **Important:** Set `proxy_read_timeout 86400s` (Nginx) or equivalent for SSE/Streamable HTTP long-lived connections.
 
 ## Project Structure
 
 ```
 pm-mcp-server/
-├── server.py          # FastMCP server entry point and tool definitions
-├── client.py          # OdooClient — XML-RPC wrapper around Odoo's API
-├── exceptions.py      # Custom exception hierarchy
-├── tools/             # MCP tool modules (imported by server.py)
-├── pyproject.toml     # Project metadata and dependencies
-└── .env.example       # Template for environment variables
+├── server.py              # FastMCP server entry point and tool definitions
+├── client.py              # OdooClient — XML-RPC wrapper around Odoo's API
+├── gemini_bridge.py       # Gemini MCP bridge (Google Gemini API adapter)
+├── exceptions.py          # Custom exception hierarchy
+├── models.py              # Pydantic input models
+├── tools/                 # MCP tool modules (imported by server.py)
+├── config/                # Project context configuration
+├── deploy/                # Deployment configs
+│   ├── Caddyfile          # Caddy reverse proxy (auto-HTTPS)
+│   ├── nginx.conf         # Nginx reverse proxy config
+│   └── odoo-mcp.service   # systemd service unit file
+├── pyproject.toml         # Project metadata and dependencies
+└── .env.example           # Template for environment variables
 ```
 
 ## Architecture

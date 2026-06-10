@@ -46,18 +46,23 @@ def main():
     parser = argparse.ArgumentParser(description="Odoo 18 Project Management MCP Server")
     parser.add_argument(
         "--transport",
-        choices=["stdio", "sse"],
+        choices=["stdio", "sse", "http", "streamable-http"],
         default="stdio",
-        help="Transport mode: stdio (default) or sse",
+        help="Transport mode: stdio (default), sse, http/streamable-http",
     )
-    parser.add_argument("--port", type=int, default=8000, help="Port for SSE transport (default: 8000)")
+    parser.add_argument("--host", default="127.0.0.1", help="Host to bind to (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Port for HTTP/SSE transport (default: 8000)")
 
     args = parser.parse_args()
 
-    if args.transport == "sse":
-        mcp.run(transport="sse", port=args.port)
-    else:
-        mcp.run()
+    transport = args.transport
+    run_kwargs = {"transport": transport}
+
+    if transport != "stdio":
+        run_kwargs["host"] = args.host
+        run_kwargs["port"] = args.port
+
+    mcp.run(**run_kwargs)
 
 if __name__ == "__main__":
     main()
