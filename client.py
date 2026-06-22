@@ -6,9 +6,20 @@ from exceptions import AuthError, NotFoundError, OdooError
 import os
 
 
-
-
 load_dotenv()
+
+
+class TimeoutTransport(xmlrpc.client.Transport):
+    """Transport that honours a socket timeout for XML-RPC calls."""
+    def __init__(self, timeout=None, *args, **kwargs):
+        self._timeout = timeout
+        super().__init__(*args, **kwargs)
+
+    def make_connection(self, host):
+        conn = super().make_connection(host)
+        if self._timeout is not None:
+            conn.timeout = self._timeout
+        return conn
 
 _DEFAULT_LIMIT = int(os.getenv("ODOO_DEFAULT_LIMIT", "50"))
 _MAX_RETRIES = int(os.getenv("ODOO_MAX_RETRIES", "3"))
@@ -59,15 +70,15 @@ class OdooClient:
         return xmlrpc.client.ServerProxy(
             f"{self.url}/xmlrpc/2/common",
             allow_none=True,
+            transport=TimeoutTransport(self.timeout),
         )
 
-
-    
     @cached_property
     def _models(self) -> xmlrpc.client.ServerProxy:
         return xmlrpc.client.ServerProxy(
             f"{self.url}/xmlrpc/2/object",
             allow_none=True,
+            transport=TimeoutTransport(self.timeout),
         )
 
 

@@ -10,7 +10,16 @@ async def lifespan(app):
     """Initialize the Odoo RPC client before accepting any MCP requests."""
     from client import get_client
     client = get_client()
-    await asyncio.to_thread(client.authenticate)
+    try:
+        await asyncio.wait_for(
+            asyncio.to_thread(client.authenticate),
+            timeout=client.timeout + 5,
+        )
+    except asyncio.TimeoutError as exc:
+        raise RuntimeError(
+            f"Odoo authentication timed out after {client.timeout + 5}s. "
+            "Check ODOO_URL and that the Odoo server is reachable."
+        ) from exc
     yield
 
 
